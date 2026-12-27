@@ -1,0 +1,27 @@
+[submodule "alsa-ucm-conf-y900"]
+	path = alsa-ucm-conf-y900
+	url = git@github.com:MerCuJerry/alsa-ucm-conf-y900.git
+[submodule "linux-firmware-y900"]
+	path = linux-firmware-y900
+	url = git@github.com:MerCuJerry/linux-firmware-y900.git
+[submodule "linux-firmware-y900-audio"]
+	path = linux-firmware-y900-audio
+	url = git@github.com:MerCuJerry/linux-firmware-y900-audio.git
+[submodule "y900-board-config"]
+	path = y900-board-config
+	url = git@github.com:MerCuJerry/y900-board-config.git
+[submodule "y900-bypass-services"]
+	path = y900-bypass-services
+	url = git@github.com:MerCuJerry/y900-bypass-services.git
+[submodule "y900-camera-icp"]
+	path = y900-camera-icp
+	url = git@github.com:MerCuJerry/y900-camera-icp.git
+[submodule "y900-iris-services"]
+	path = y900-iris-services
+	url = git@github.com:MerCuJerry/y900-iris-services.git
+[submodule "y900-porting-services-slim"]
+	path = y900-porting-services-slim
+	url = git@github.com:MerCuJerry/y900-porting-services-slim.git
+[submodule "y900-camera-services"]
+	path = y900-camera-services
+	url = git@github.com:MerCuJerry/y900-camera-services.git
