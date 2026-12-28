@@ -16,3 +16,6 @@
 [submodule "y900-porting-services-slim"]
 	path = y900-porting-services-slim
 	url = ../../MerCuJerry/y900-porting-services-slim.git
+[submodule "qcom-va-driver"]
+	path = qcom-va-driver
+	url = ../../MerCuJerry/qcom-va-driver
