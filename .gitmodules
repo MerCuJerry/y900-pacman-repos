@@ -19,3 +19,6 @@
 [submodule "qcom-va-driver"]
 	path = qcom-va-driver
 	url = ../../MerCuJerry/qcom-va-driver
+[submodule "hexagonrpcd"]
+	path = hexagonrpcd
+	url = ../../MerCuJerry/hexagonrpcd
