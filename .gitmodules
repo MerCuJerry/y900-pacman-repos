@@ -13,12 +13,6 @@
 [submodule "y900-bypass-services"]
 	path = y900-bypass-services
 	url = ../../MerCuJerry/y900-bypass-services.git
-[submodule "y900-camera-icp"]
-	path = y900-camera-icp
-	url = ../../MerCuJerry/y900-camera-icp.git
 [submodule "y900-porting-services-slim"]
 	path = y900-porting-services-slim
 	url = ../../MerCuJerry/y900-porting-services-slim.git
-[submodule "y900-camera-services"]
-	path = y900-camera-services
-	url = ../../MerCuJerry/y900-camera-services.git
