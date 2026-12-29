@@ -22,3 +22,6 @@
 [submodule "hexagonrpcd"]
 	path = hexagonrpcd
 	url = ../../MerCuJerry/hexagonrpcd
+[submodule "y900-bootimg"]
+	path = y900-bootimg
+	url = ../../MerCuJerry/y900-bootimg
