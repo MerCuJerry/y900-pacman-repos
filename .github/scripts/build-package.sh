@@ -16,4 +16,7 @@ mapfile -t dependencies < <(awk '
 ' /tmp/srcinfo)
 pacman -Syu --needed --noconfirm "${dependencies[@]}" --disable-sandbox-filesystem
 runuser -u builder -- env PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm
-cp -- *.pkg.tar.zst /output/
+# GitHub artifacts reject colons. Keep the epoch in package metadata.
+for file in *.pkg.tar.zst; do
+    cp -- "$file" "/output/${file//:/_}"
+done
