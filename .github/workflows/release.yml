@@ -1,79 +1,44 @@
 name: Release
 on:
-  workflow_dispatch:
-    inputs:
-      run_id:
-        description: Build workflow run ID
-        required: true
-        type: string
-      force:
-        description: Allow publishing a build older than the current main tip
-        default: false
-        type: boolean
-  workflow_run:
-    workflows: [Build]
+  push:
     branches: [main]
-    types: [completed]
+  workflow_dispatch:
 
 permissions:
-  actions: read
-  contents: write
-
-concurrency:
-  group: rolling-release
-  cancel-in-progress: false
+  contents: read
 
 jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml
+
   publish:
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)
+    needs: build
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    concurrency:
+      group: rolling-release
+      cancel-in-progress: false
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
-      BUILD_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
-      FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
     defaults:
       run:
         shell: bash
     steps:
-      - name: Verify build origin and result
-        run: |
-          if [[ ! $BUILD_ID =~ ^[1-9][0-9]*$ ]]; then
-            echo "Expected a numeric Build run ID" >&2
-            exit 1
-          fi
-          run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_ID")
-          if ! jq -e --arg repo "$GH_REPO" '
-            .repository.full_name == $repo and .head_repository.full_name == $repo and
-            .path == ".github/workflows/build.yml" and .head_branch == "main" and
-            (.event == "push" or .event == "workflow_dispatch") and
-            .status == "completed" and .conclusion == "success" and
-            (.head_sha | test("^[0-9a-f]{40}$"))
-          ' <<< "$run" >/dev/null; then
-            echo "Expected a successful main push or manual Build from $GH_REPO" >&2
-            exit 1
-          fi
-          echo "SOURCE_SHA=$(jq -r .head_sha <<< "$run")" >> "$GITHUB_ENV"
-
       - name: Download package artifacts
         uses: actions/download-artifact@v8
         with:
           pattern: package-*
           path: packages
-          run-id: ${{ env.BUILD_ID }}
-          github-token: ${{ github.token }}
 
       - name: Collect packages
+        env:
+          PACKAGES: ${{ needs.build.outputs.packages }}
         run: |
           # Reject incomplete downloads before pruning any existing assets.
-          gh api --paginate "repos/$GH_REPO/actions/runs/$BUILD_ID/jobs?filter=all" \
-            --jq '.jobs[].name | select(startswith("package-"))' | sort -u > expected
-          test -s expected
+          jq -er '.[] | "package-" + .' <<< "$PACKAGES" | sort > expected
           find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort > received
           diff -u expected received
 
@@ -121,14 +86,14 @@ jobs:
         working-directory: repository
         run: |
           head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-          if [[ $head != "$SOURCE_SHA" && $FORCE != true ]]; then
-            echo "Skipping superseded build $SOURCE_SHA"
+          if [[ $head != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded build $GITHUB_SHA"
             exit 0
           fi
 
-          notes="Built from $SOURCE_SHA"
+          notes="Built from $GITHUB_SHA"
           if [[ ! -f ../published ]]; then
-            gh release create rolling --target "$SOURCE_SHA" --title rolling --notes "$notes" \
+            gh release create rolling --target "$GITHUB_SHA" --title rolling --notes "$notes" \
               ./*.pkg.tar.zst tb522fu.files SHA256SUMS tb522fu.db
             exit 0
           fi
@@ -148,5 +113,5 @@ jobs:
           done < ../published
 
           gh api --method PATCH "repos/$GH_REPO/git/refs/tags/rolling" \
-            -f sha="$SOURCE_SHA" -F force=true --silent
+            -f sha="$GITHUB_SHA" -F force=true --silent
           gh release edit rolling --notes "$notes"
