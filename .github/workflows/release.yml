@@ -1,0 +1,152 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build workflow run ID
+        required: true
+        type: string
+      force:
+        description: Allow publishing a build older than the current main tip
+        default: false
+        type: boolean
+  workflow_run:
+    workflows: [Build]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: rolling-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      BUILD_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+      FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify build origin and result
+        run: |
+          if [[ ! $BUILD_ID =~ ^[1-9][0-9]*$ ]]; then
+            echo "Expected a numeric Build run ID" >&2
+            exit 1
+          fi
+          run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_ID")
+          if ! jq -e --arg repo "$GH_REPO" '
+            .repository.full_name == $repo and .head_repository.full_name == $repo and
+            .path == ".github/workflows/build.yml" and .head_branch == "main" and
+            (.event == "push" or .event == "workflow_dispatch") and
+            .status == "completed" and .conclusion == "success" and
+            (.head_sha | test("^[0-9a-f]{40}$"))
+          ' <<< "$run" >/dev/null; then
+            echo "Expected a successful main push or manual Build from $GH_REPO" >&2
+            exit 1
+          fi
+          echo "SOURCE_SHA=$(jq -r .head_sha <<< "$run")" >> "$GITHUB_ENV"
+
+      - name: Download package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: packages
+          run-id: ${{ env.BUILD_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Collect packages
+        run: |
+          # Reject incomplete downloads before pruning any existing assets.
+          gh api --paginate "repos/$GH_REPO/actions/runs/$BUILD_ID/jobs?filter=all" \
+            --jq '.jobs[].name | select(startswith("package-"))' | sort -u > expected
+          test -s expected
+          find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort > received
+          diff -u expected received
+
+          mkdir repository
+          for dir in packages/package-*; do
+            for file in "$dir"/*.pkg.tar.zst; do
+              target=repository/${file##*/}
+              if [[ -e $target ]]; then
+                echo "Duplicate package: $target" >&2
+                exit 1
+              fi
+              mv "$file" "$target"
+            done
+          done
+
+      - name: Reuse published packages
+        working-directory: repository
+        run: |
+          tags=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if grep -qx rolling <<< "$tags"; then
+            gh api "repos/$GH_REPO/releases/tags/rolling" \
+              --jq '.assets[] | select(.name | endswith(".pkg.tar.zst")) | [.name, .digest] | @tsv' > ../assets
+            cut -f1 ../assets > ../published
+            for file in *.pkg.tar.zst; do
+              if grep -Fxq -- "$file" ../published; then
+                gh release download rolling --pattern "$file" --clobber
+                digest=$(awk -F '\t' -v name="$file" '$1 == name {print $2}' ../assets)
+                echo "${digest#sha256:}  $file" | sha256sum --check
+              fi
+            done
+          fi
+
+      - name: Generate pacman database and checksums
+        working-directory: repository
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/menci/archlinuxarm:base-devel bash -ec '
+            repo-add tb522fu.db.tar.gz ./*.pkg.tar.zst
+            for name in tb522fu.db tb522fu.files; do
+              mv -f "$name.tar.gz" "$name"
+            done
+          '
+          sha256sum tb522fu.db tb522fu.files ./*.pkg.tar.zst > SHA256SUMS
+
+      - name: Publish rolling repository
+        working-directory: repository
+        run: |
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ $head != "$SOURCE_SHA" && $FORCE != true ]]; then
+            echo "Skipping superseded build $SOURCE_SHA"
+            exit 0
+          fi
+
+          notes="Built from $SOURCE_SHA"
+          if [[ ! -f ../published ]]; then
+            gh release create rolling --target "$SOURCE_SHA" --title rolling --notes "$notes" \
+              ./*.pkg.tar.zst tb522fu.files SHA256SUMS tb522fu.db
+            exit 0
+          fi
+
+          for file in *.pkg.tar.zst; do
+            if ! grep -Fxq -- "$file" ../published; then
+              gh release upload rolling "$file"
+            fi
+          done
+          # Switch the index only after all referenced packages are available.
+          gh release upload rolling --clobber tb522fu.files SHA256SUMS
+          gh release upload rolling --clobber tb522fu.db
+          while IFS= read -r file; do
+            if [[ ! -f $file ]]; then
+              gh release delete-asset rolling "$file" --yes
+            fi
+          done < ../published
+
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/rolling" \
+            -f sha="$SOURCE_SHA" -F force=true --silent
+          gh release edit rolling --notes "$notes"

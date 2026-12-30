@@ -1,0 +1,57 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/menci/archlinuxarm:base-devel
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      packages: ${{ steps.matrix.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: matrix
+        shell: bash
+        run: |
+          packages=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
+            cut -d' ' -f2- | grep -vxFf .github/package-ignore | jq -Rsc 'split("\n")[:-1]')
+          jq -e 'length > 0 and all(.[]; test("^[a-zA-Z0-9][a-zA-Z0-9._-]*$"))' <<< "$packages"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: package-${{ matrix.package }}
+    needs: discover
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.discover.outputs.packages) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git submodule update --init -- "$PACKAGE"
+          mkdir output
+          docker run --rm -v "$PWD/$PACKAGE:/source:ro" -v "$PWD/output:/output" \
+            -i "$IMAGE" bash -s < .github/scripts/build-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.package }}
+          path: output/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
