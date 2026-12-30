@@ -25,3 +25,12 @@
 [submodule "y900-bootimg"]
 	path = y900-bootimg
 	url = ../../MerCuJerry/y900-bootimg
+[submodule "y900-aon-cam"]
+	path = y900-aon-cam
+	url = ../../MerCuJerry/y900-aon-cam
+[submodule "y900-camera"]
+	path = y900-camera
+	url = ../../MerCuJerry/y900-camera
+[submodule "y900-gaze"]
+	path = y900-gaze
+	url = ../../MerCuJerry/y900-gaze
