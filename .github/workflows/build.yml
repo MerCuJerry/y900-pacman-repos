@@ -1,7 +1,10 @@
 name: Build
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    outputs:
+      packages:
+        description: JSON array of package directories
+        value: ${{ jobs.discover.outputs.packages }}
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,7 +21,7 @@ jobs:
     outputs:
       packages: ${{ steps.matrix.outputs.packages }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: matrix
@@ -40,7 +43,7 @@ jobs:
     env:
       PACKAGE: ${{ matrix.package }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: |
@@ -48,7 +51,7 @@ jobs:
           mkdir output
           docker run --rm -v "$PWD/$PACKAGE:/source:ro" -v "$PWD/output:/output" \
             -i "$IMAGE" bash -s < .github/scripts/build-package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.package }}
           path: output/*.pkg.tar.zst

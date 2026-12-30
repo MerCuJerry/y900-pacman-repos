@@ -22,20 +22,14 @@ pacman -Sl tb522fu
 ## 构建与发布
 
 Build 在 ARM64 上按子模块锁定的提交全量打包。`.github/package-ignore` 每行填写一个要跳过的子模块路径。
-Build 仅上传各子模块的软件包 Artifact。PR 和手动构建到此结束。
-推送到 main 且构建成功后，Release 汇总软件包，复用已发布的同名包，再生成 `tb522fu.db`、`tb522fu.files` 和 `SHA256SUMS`。发布前会跳过已被新提交取代的构建。
+PR 和手动运行 Build 只生成各子模块的软件包 Artifact，保留 14 天。
 
-`rolling` 是可移动标签。发布保留同名软件包的原始内容，更新软件包时必须提高 `pkgver` 或 `pkgrel`。
-数据库更新后会移除过期包。若本地数据库过旧导致下载失败，请重新同步并升级系统。
+推送到 `main` 或在 `main` 手动运行 Release 时，Release 调用 Build。全部构建成功后，Release 汇总本次运行的包，复用已发布的同名包，生成 `tb522fu.db`、`tb522fu.files` 和 `SHA256SUMS`，再更新 `rolling`。发布前会跳过已被新提交取代的构建。
 
-### 手动发布
+更新软件包时必须提高 `pkgver` 或 `pkgrel`。数据库更新后会移除过期包。若本地数据库过旧导致下载失败，请重新同步并升级系统。
 
-在 Actions 的 Release 页面选择 Run workflow，分支选 `main`。将 Build 运行页面 URL 中 `/actions/runs/` 后的数字填入 `run_id`。也可使用 GitHub CLI。
+手动发布可在 Actions 的 Release 页面选择 Run workflow，分支选 `main`，也可使用 GitHub CLI。
 
 ```bash
-gh run list --workflow build.yml --branch main --status success
-gh workflow run release.yml --ref main -f run_id=123456789
+gh workflow run release.yml --ref main
 ```
-
-仅接受本仓库 main 上由 push 或手动触发的成功 Build。软件包 Artifact 默认保留 14 天。
-发布旧提交时需勾选 `force` 或追加 `-f force=true`。这会移动 `rolling` 标签并移除目标构建之外的包，仍复用同名包。已安装的软件包不会自动降级。

@@ -14,6 +14,6 @@ mapfile -t dependencies < <(awk '
         print ($3 == "linux-headers" ? "linux-aarch64-headers" : $3)
     }
 ' /tmp/srcinfo)
-pacman -Syu --needed --noconfirm "${dependencies[@]}"
+pacman -Syu --needed --noconfirm "${dependencies[@]}" --disable-sandbox-filesystem
 runuser -u builder -- env PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm
 cp -- *.pkg.tar.zst /output/
