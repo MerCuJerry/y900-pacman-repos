@@ -21,10 +21,13 @@ pacman -Sl tb522fu
 
 ## 构建与发布
 
-Build 在 ARM64 上按子模块锁定的提交全量打包。`.github/package-ignore` 每行填写一个要跳过的子模块路径。
-PR 和手动运行 Build 只生成各子模块的软件包 Artifact，保留 14 天。
+Build 在 ARM64 上按子模块锁定的提交打包。`.github/package-ignore` 每行填写一个要跳过的子模块路径。
 
-推送到 `main` 或在 `main` 手动运行 Release 时，Release 调用 Build。全部构建成功后，Release 汇总本次运行的包，复用已发布的同名包，生成 `tb522fu.db`、`tb522fu.files` 和 `SHA256SUMS`，再更新 `rolling`。发布前会跳过已被新提交取代的构建。
+推送到 `main` 时，构建相对上次发布标签 `rolling` 新增、解除忽略或提交变化的子模块。首次发布和手动触发均全量构建。仅删除或新增忽略项时只更新仓库。无变化时跳过发布。
+
+PR 比较目标分支与预合并提交，只构建变动子模块。PR 和手动运行 Build 只生成各子模块的软件包 Artifact，保留 14 天。
+
+推送到 `main` 或在 `main` 手动运行 Release 时，Release 调用 Build。全部构建成功后，Release 汇总本次运行的包，复用未变动的包及已发布的同名包（每个子模块须产出一个与目录同名的包），生成 `tb522fu.db`、`tb522fu.files` 和 `SHA256SUMS`，再更新 `rolling`。发布前会跳过已被新提交取代的构建。
 
 更新软件包时必须提高 `pkgver` 或 `pkgrel`。数据库更新后会移除过期包。若本地数据库过旧导致下载失败，请重新同步并升级系统。
 
